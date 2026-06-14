@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- 我是什么: 这个对打游戏的首页·点一下就看一场物理对打. 什么时候用我: 想看/分享这个游戏时打开我. -->
+<html><head><meta charset="utf-8"><title>双人物理对打 · 点一下就看</title>
+<style>
+ html,body{margin:0;height:100%;background:#0b0f14;color:#cfe;font:14px system-ui,sans-serif;overflow:hidden}
+ #wrap{display:flex;height:100%}
+ #side{width:270px;flex:none;overflow-y:auto;background:#0e141c;border-right:1px solid #1c2733;padding:12px 10px}
+ #side h1{font-size:16px;margin:2px 6px 2px;color:#9fd}
+ #side p.sub{font-size:12px;color:#6c8;margin:0 6px 12px;line-height:1.5}
+ .grp{font-size:12px;color:#6c8;margin:14px 6px 4px;font-weight:700}
+ button{display:block;width:100%;text-align:left;margin:3px 0;padding:8px 10px;background:#16202c;color:#cfe;
+        border:1px solid #243240;border-radius:6px;cursor:pointer;font-size:13px;line-height:1.3}
+ button:hover{background:#1d2b3a}button.on{background:#2a6;color:#021;border-color:#3c9;font-weight:700}
+ #main{flex:1;position:relative}
+ iframe{width:100%;height:100%;border:0;background:#0b0f14}
+ #now{position:fixed;left:282px;top:10px;z-index:5;background:#000a;padding:4px 10px;border-radius:6px;font-size:13px}
+</style></head><body>
+<div id="wrap">
+ <div id="side">
+   <h1>双人物理对打</h1>
+   <p class="sub">两个机器人在真实物理里对打 —— 击打 / 破坏平衡 / 受身起身，AI 出招、物理产生动作。左边点一个，右边就放那一场。</p>
+   <div id="list"></div>
+ </div>
+ <div id="main"><div id="now">…</div><iframe id="fr" src="about:blank"></iframe></div>
+</div>
+<script>
+var DATA=[["击打", [["duel-headkick", "回旋高踢 · 踢中对手的头"], ["duel-headpunch", "正拳 · 打头(脸对脸)"]]], ["破坏平衡", [["duel-frontkick", "前踢 · 把对手踢翻再爬起"], ["duel-balance", "侧撞 · 撞翻对手再爬起"], ["duel-ko", "扑摔 · 把对手磕倒在地"]]], ["受身/起身", [["ukemi-front", "倒地护头再起身 · 前(俯卧)"], ["ukemi-back", "倒地护头再起身 · 后(仰卧)"], ["ukemi-left", "倒地护头再起身 · 左侧卧"], ["ukemi-right", "倒地护头再起身 · 右侧卧"]]], ["基本功", [["bfmzero-balance", "站稳 · 现场摆出格斗姿势"], ["punch-target", "对着靶子出拳"]]]];
+var list=document.getElementById('list'), fr=document.getElementById('fr'), now=document.getElementById('now');
+var cur=null;
+function show(round,lbl,btn){ fr.src='play.html?round='+round; now.textContent=lbl;
+  if(cur)cur.classList.remove('on'); btn.classList.add('on'); cur=btn; }
+DATA.forEach(function(g){ var h=document.createElement('div'); h.className='grp'; h.textContent=g[0]; list.appendChild(h);
+  g[1].forEach(function(rl){ var b=document.createElement('button'); b.textContent=rl[1];
+    b.onclick=function(){ show(rl[0],rl[1],b); }; list.appendChild(b);
+    if(g===DATA[0]&&rl===g[1][0]){ setTimeout(function(){ b.click(); },60); } }); });
+</script></body></html>

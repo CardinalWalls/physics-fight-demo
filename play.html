@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- 我是什么: 最朴素的回放播放页(经典script,无ES模块/importmap/顶层await,最不容易坏).
+     什么时候用我: index.html 卡"loading"时用我; 打开 play.html?round=名字 看回放. -->
+<html><head><meta charset="utf-8"><title>play</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0f14;color:#cfe;font:14px system-ui;overflow:hidden}
+  #status{position:fixed;left:12px;top:10px;white-space:pre;z-index:5;text-shadow:0 1px 2px #000}
+  #ctl{position:fixed;left:0;right:0;bottom:0;padding:8px 12px;display:flex;gap:10px;align-items:center;background:#0008}
+  #seek{flex:1}
+</style></head><body>
+<div id="status">starting…</div>
+<div id="ctl"><button id="play">⏸</button><input id="seek" type="range" min="0" max="100" value="0"><span id="t">0/0</span></div>
+<script src="./vendor/three.min.js"></script>
+<script src="./vendor/OrbitControls.js"></script>
+<script>
+var st=document.getElementById('status');
+function say(s){ st.textContent=s; }
+function fail(s){ st.textContent='FAILED: '+s; throw new Error(s); }
+if(!window.THREE){ fail('three.min.js 没加载(全局THREE缺失)'); }
+var Q=new URLSearchParams(location.search), ROUND=Q.get('round')||'shoushen-getup';
+say('THREE r'+THREE.REVISION+' ok\nfetching '+ROUND+'.json …');
+
+var REC,RM;
+fetch(ROUND+'.json').then(function(r){ if(!r.ok) fail(ROUND+'.json '+r.status); return r.json(); })
+.then(function(rec){ REC=rec; var MODEL=rec.meta.render_model||'render_model';
+  say('round ok: '+rec.frames.length+' frames\nfetching '+MODEL+'.json (~11MB)…');
+  return fetch(MODEL+'.json'); })
+.then(function(r){ if(!r.ok) fail('model '+r.status); return r.json(); })
+.then(function(rm){ RM=rm; say('model ok: '+rm.meshes.length+' meshes, '+rm.geoms.length+' geoms\nbuilding…'); boot(); })
+.catch(function(e){ fail(e.message); });
+
+function qWXYZ(q){ return new THREE.Quaternion(q[1],q[2],q[3],q[0]); }
+
+function boot(){
+  var M=REC.meta, F=REC.frames, NB=M.nbody;
+  var scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b0f14);
+  var cam=new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.05, 100); cam.up.set(0,0,1);
+  var cp=(M.cam&&M.cam.pos)||[3.2,-2.8,1.3]; cam.position.set(cp[0],cp[1],cp[2]);
+  var renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(devicePixelRatio);
+  document.body.appendChild(renderer.domElement);
+  var ctr=new THREE.OrbitControls(cam, renderer.domElement); var la=(M.cam&&M.cam.lookat)||[0,0,0.6]; ctr.target.set(la[0],la[1],la[2]); ctr.update();
+  scene.add(new THREE.HemisphereLight(0xffffff,0x335,1.0)); var dl=new THREE.DirectionalLight(0xffffff,1.0); dl.position.set(3,-3,5); scene.add(dl);
+  // 地板
+  var grid=new THREE.GridHelper(20,40,0x335577,0x223344); grid.rotation.x=Math.PI/2; scene.add(grid);
+  // 网格几何
+  var geos=RM.meshes.map(function(md){ var g=new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(md.v,3)); g.setIndex(md.f); g.computeVertexNormals(); return g; });
+  var groups=[]; for(var b=0;b<NB;b++){ var o=new THREE.Group(); scene.add(o); groups.push(o); }
+  RM.geoms.forEach(function(gm){
+    var mesh, col=new THREE.Color(gm.rgba[0],gm.rgba[1],gm.rgba[2]);
+    if(gm.type===7){ mesh=new THREE.Mesh(geos[gm.mesh], new THREE.MeshStandardMaterial({color:col,roughness:.6,metalness:.05})); }
+    else if(gm.type===2){ var op=(gm.rgba[3]!=null?gm.rgba[3]:0.4); mesh=new THREE.Mesh(new THREE.SphereGeometry(gm.size[0],18,18), new THREE.MeshStandardMaterial({color:col,transparent:op<0.99,opacity:op})); }
+    else if(gm.type===5){ var cy=new THREE.Mesh(new THREE.CylinderGeometry(gm.size[0],gm.size[0],2*gm.size[1],20), new THREE.MeshStandardMaterial({color:col,roughness:.5})); cy.rotation.x=Math.PI/2; var w=new THREE.Group(); w.add(cy); mesh=w; }
+    else return;
+    mesh.position.set(gm.pos[0],gm.pos[1],gm.pos[2]); mesh.quaternion.copy(qWXYZ(gm.quat)); groups[gm.body].add(mesh);
+  });
+  function apply(i){ var fr=F[i], bp=fr.bpos, bq=fr.bquat;
+    for(var b=0;b<NB;b++){ groups[b].position.set(bp[b*3],bp[b*3+1],bp[b*3+2]); groups[b].quaternion.copy(qWXYZ([bq[b*4],bq[b*4+1],bq[b*4+2],bq[b*4+3]])); } }
+  var fps=M.fps||50, n=F.length, idx=0, playing=true, t0=performance.now();
+  var seek=document.getElementById('seek'), tlab=document.getElementById('t'), pb=document.getElementById('play');
+  seek.max=n-1; pb.onclick=function(){ playing=!playing; pb.textContent=playing?'⏸':'▶'; t0=performance.now()-idx/fps*1000; };
+  seek.oninput=function(){ idx=+seek.value; playing=false; pb.textContent='▶'; };
+  addEventListener('resize',function(){ cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+  // ?frame=N : 跳到第N帧并暂停(给无头截图做接触图montage用); 不给则自动播放.
+  var FQ=Q.get('frame');
+  if(FQ!==null){ idx=Math.max(0,Math.min(n-1,Math.floor(+FQ))); playing=false; pb.textContent='▶'; seek.value=idx; }
+  say('playing: '+n+' frames @ '+fps+'fps'+(FQ!==null?(' [frame '+idx+']'):''));
+  function loop(){ requestAnimationFrame(loop);
+    if(playing){ idx=Math.floor((performance.now()-t0)/1000*fps)%n; seek.value=idx; }
+    tlab.textContent=(idx/fps).toFixed(2)+' / '+(n/fps).toFixed(2)+'s';
+    apply(idx); ctr.update(); renderer.render(scene,cam); }
+  loop();
+}
+</script></body></html>
